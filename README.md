@@ -9,9 +9,9 @@
 
 ## Live demo
 
-**TODO:** <https://huggingface.co/spaces/<user>/trini-ai> (placeholder until the Space is published)
+**<https://trini-ai.streamlit.app/>**
 
-The public demo accepts uploads (up to 10 MB). Each upload is private to your session and deleted automatically within 5 hours.
+Accepts PDF, DOCX and TXT uploads up to 10 MB. Uploads are private to your session and deleted within 5 hours. It runs on Gemini's free tier, so it may hit the daily limit.
 
 ---
 
@@ -82,13 +82,15 @@ Many LLM document tools make up facts or don't say where an answer came from. Tr
 - **Block-level PDF parsing.** A PyMuPDF parser reads text blocks in reading order (top to bottom, left to right) and strips repeated headers and footers.
 - **OCR fallback.** Pages with little or no extractable text are run through Tesseract OCR automatically.
 - **Token-aware chunking.** `tiktoken` (`cl100k_base`) splits text into 750-token chunks with a 150-token overlap.
-- **Persistent vector storage.** Chunks are embedded with `all-MiniLM-L6-v2` (384 dimensions) and upserted into Pinecone. Vector IDs are stable, so re-uploading a file overwrites its vectors instead of duplicating them.
-- **Document-scoped search.** Queries are filtered to the document you're currently chatting about, so older uploads in the same index don't leak into answers.
+- **Private per-upload storage.** Chunks are embedded with `all-MiniLM-L6-v2` (384 dimensions) and upserted into Pinecone, one private namespace per upload. Queries only search your namespace. It is deleted on Clear & Start Over, on your next upload, or within 5 hours (in-app purge plus a scheduled GitHub Actions job).
 - **Two-stage retrieval.** Pinecone returns 30 candidates, a cross-encoder (`ms-marco-MiniLM-L-6-v2`) reranks them, and Maximal Marginal Relevance (MMR, λ = 0.7) picks the 5 most relevant and diverse chunks.
 - **Grounded generation.** Gemini writes the answer at temperature 0.2, following a citation-enforcing prompt.
 - **Whole-document summaries.** Asking for a summary or overview skips retrieval and sends 12 chunks spread evenly across the document to Gemini, so the summary covers the whole document.
-- **Graceful degradation.** If Gemini is unreachable (for example, local dev without GCP credentials), Trini still shows the most relevant raw excerpts with their citations.
-- **Developer console.** A second page (`pages/debug.py`) shows every pipeline step: extraction report, chunk previews, a chunk-boundary audit, adjustable retrieval settings, and a Pinecone connection check.
+- **Conversation memory.** The full chat history is sent with each question, so follow-ups like "give me an example of it" resolve to the earlier topic.
+- **Teaching-style answers.** Answers cover the definition, how it works, why it matters and examples. Illustrations are clearly marked and uncited.
+- **Resilience.** Busy Gemini responses are retried with backoff, then a fallback model is tried. Clear busy and quota messages are shown.
+- **Graceful degradation.** If Gemini is unreachable or has no valid key or credentials, Trini still shows the most relevant raw excerpts with their citations.
+- **Developer console (local only, hidden on the public site).** A second page (`pages/debug.py`) shows every pipeline step: extraction report, chunk previews, a chunk-boundary audit, adjustable retrieval settings, and a Pinecone connection check.
 
 ---
 
@@ -102,16 +104,17 @@ core/loader.py     PyMuPDF block parser  (+ Tesseract OCR for weak pages)
 core/splitter.py   tiktoken chunker  (750 tokens, 150 overlap)
       ↓
 core/embeddings.py all-MiniLM-L6-v2 → 384-dim vectors → Pinecone upsert
+                   (into this upload's private namespace)
       ↓
    ── user asks a question ──
       ↓
-core/embeddings.py Pinecone query  (top 30, filtered to current document)
+core/embeddings.py Pinecone query  (top 30, same namespace)
       ↓
 core/reranker.py   Cross-encoder rerank
       ↓
 core/embeddings.py MMR diversity filter  (top 5, λ = 0.7)
       ↓
-core/rag.py        Gemini  →  ELI15 answer with [1][2] citations
+core/rag.py        Gemini (+ chat history)  →  ELI15 answer with [1][2] citations
 ```
 
 ---
@@ -122,13 +125,20 @@ core/rag.py        Gemini  →  ELI15 answer with [1][2] citations
 |---|---|
 | Language | Python 3.11 |
 | Frontend | Streamlit (multipage) |
-| LLM | Gemini, via a Google AI Studio key or Vertex AI (`GEMINI_PROVIDER`) |
-| Vector database | Pinecone (384-dim, cosine) |
+| LLM | Gemini 3.8 Flash by default via Google AI Studio (`google-genai`), optional Vertex AI; fallback model `gemini-3.5-flash-lite` |
+| Vector database | Pinecone (384-dim, cosine, one private namespace per upload) |
 | Embeddings | SentenceTransformers: `all-MiniLM-L6-v2` |
 | Reranker | Cross-encoder: `cross-encoder/ms-marco-MiniLM-L-6-v2` |
-| Parsing | PyMuPDF, Tesseract OCR, python-docx, python-pptx, pandas/openpyxl |
+| Retrieval math | NumPy (MMR) |
+| Parsing | PyMuPDF, python-docx, python-pptx, pandas/openpyxl, requests + BeautifulSoup (URLs, developer console) |
+| OCR | Tesseract via pytesseract + Pillow |
 | Chunking | tiktoken (`cl100k_base`) |
-| Deployment | Docker on Hugging Face Spaces |
+| Config | python-dotenv |
+| Testing | unittest |
+| Evaluation | Custom harness in `eval/` with an LLM judge (Gemini) |
+| Hosting | Streamlit Community Cloud (Dockerfile also provided) |
+| Automation | GitHub Actions: purge expired uploads every 30 minutes |
+
 
 ---
 
@@ -248,11 +258,11 @@ PINECONE_INDEX_NAME = "..."
 PUBLIC_DEMO = "true"
 ```
 
-## ☁️ Deployment (Hugging Face Spaces)
+## 🐳 Running with Docker (optional)
 
-The `Dockerfile` builds a `python:3.11-slim` image with Tesseract installed and runs Streamlit on port 7860 as a non-root user, which is what Hugging Face Spaces (Docker SDK) expects. Set `PUBLIC_DEMO=true` for the public Space.
+The `Dockerfile` builds a `python:3.11-slim` image with Tesseract installed and runs Streamlit on port 7860 as a non-root user. Hugging Face Docker Spaces now require a paid plan, so the live demo does not use it. Set `PUBLIC_DEMO=true` for a public deployment.
 
-- Put `PINECONE_API_KEY` and `GEMINI_API_KEY` in the Space's secrets, never in the image.
+- Pass `PINECONE_API_KEY` and `GEMINI_API_KEY` as environment variables or host secrets, never bake them into the image.
 - The local `.store/` and `.tmp_uploads/` folders are ephemeral. Pinecone holds the persistent vectors.
 - Expired uploads are also purged by the scheduled GitHub Actions workflow `.github/workflows/purge-uploads.yml` (every 30 minutes). Add `PINECONE_API_KEY` as a GitHub repository secret (Settings > Secrets and variables > Actions) or the workflow will fail.
 
@@ -278,13 +288,21 @@ Trini-AI-Document-Analyzer/
 │   ├── splitter.py         # Token-aware chunking (tiktoken)
 │   ├── embeddings.py       # SentenceTransformer embeddings, Pinecone upsert/search, MMR
 │   ├── reranker.py         # Cross-encoder reranking
-│   └── rag.py              # Gemini prompting, context building, no-LLM fallback
+│   ├── intent.py           # Summary-request detection, spread sampling
+│   ├── upload_store.py     # Per-upload Pinecone namespaces and expiry purge
+│   └── rag.py              # Gemini prompting, history, retries, no-LLM fallback
+├── scripts/
+│   └── purge_uploads.py    # Deletes expired upload namespaces (run by GitHub Actions)
+├── .github/workflows/
+│   └── purge-uploads.yml   # Scheduled purge every 30 minutes
+├── tests/                  # unittest suite
 ├── eval/                   # Evaluation harness, gold set and results
 ├── docs/                   # decisions.md, roadmap.md
 ├── find_working_region.py  # Helper: finds a Vertex AI region/model that responds
 ├── .streamlit/config.toml  # Streamlit server settings (32 MB upload limit)
 ├── .env.example            # Template for local environment variables
-├── Dockerfile              # Container image (Hugging Face Spaces)
+├── Dockerfile              # Optional container image
+├── packages.txt            # apt packages for Streamlit Cloud (Tesseract)
 └── requirements.txt        # Pinned dependencies
 ```
 

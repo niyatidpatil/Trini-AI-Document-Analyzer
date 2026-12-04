@@ -31,6 +31,12 @@ GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-2.0-flash")
 # Optional second model tried once after the primary keeps failing transiently.
 GEMINI_FALLBACK_MODEL = os.getenv("GEMINI_FALLBACK_MODEL", "").strip()
 
+
+def display_model_name(model: str) -> str:
+    """Format a model id for display: "gemini-3.8-flash" -> "Gemini 3.8 Flash"."""
+    parts = [p for p in (model or "").strip().split("-") if p]
+    return " ".join(p.capitalize() for p in parts) or "Gemini"
+
 # ── Provider switch ───────────────────────────────────────────────────────────
 # "vertex"   (default) : Vertex AI with Application Default Credentials.
 # "aistudio"           : Gemini API with an AI Studio key (GEMINI_API_KEY).

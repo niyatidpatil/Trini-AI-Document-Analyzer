@@ -8,6 +8,7 @@ import streamlit as st
 
 from core.loader import load_pdfs, load_docx, load_txts
 from core.splitter import chunk_docs
+from core.rag import GEMINI_MODEL, display_model_name
 from core.intent import (
     build_retrieval_query, is_followup, is_summary_request, spread_sample,
 )
@@ -394,13 +395,13 @@ with st.sidebar:
     st.divider()
     st.markdown("""
     <p style='font-size:0.75rem;color:#333;margin:0'>
-        Built with PyMuPDF · Pinecone · Gemini 2.0 Flash
+        Built with PyMuPDF · Pinecone · Gemini
     </p>
     """, unsafe_allow_html=True)
 
 
 # ── Header ────────────────────────────────────────────────────────────────────
-st.markdown("""
+st.markdown(f"""
 <div style='display:flex;align-items:center;gap:14px;margin-bottom:1.5rem'>
     <div style='width:42px;height:42px;flex-shrink:0;
          background:linear-gradient(135deg,#6f5fff,#ff5fa0);
@@ -419,7 +420,7 @@ st.markdown("""
          border-radius:20px;background:rgba(111,95,255,0.12);
          color:#9d8fff;border:1px solid rgba(111,95,255,0.22);
          font-weight:500'>
-        Gemini 2.0 Flash
+        {display_model_name(GEMINI_MODEL)}
     </div>
 </div>
 <div style='height:1px;background:rgba(255,255,255,0.07);margin-bottom:1.5rem'></div>

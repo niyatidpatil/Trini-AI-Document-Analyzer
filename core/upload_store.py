@@ -2,7 +2,7 @@
 # ──────────────────────────────────────────────────────────────────────────────
 # Per-upload Pinecone namespaces with automatic expiry (decision A12).
 # Lightweight on purpose: stdlib + pinecone only, so the scheduled purge job can
-# import it without sentence_transformers / faiss / torch.
+# import it without sentence_transformers / torch.
 #
 # Namespace name: "u-<created unix seconds>-<12 hex chars>". The creation time
 # is encoded in the name, so expiry needs no extra metadata store. The default

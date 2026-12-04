@@ -5,13 +5,12 @@
 # ── Frontend ──────────────────────────────────────────────────────────────────
 streamlit==1.35.0
 
-# ── Google Vertex AI (Gemini 2.0 Flash) ──────────────────────────────────────
+# ── Gemini (AI Studio via google-genai; Vertex AI optional) ──────────────────────────────────────
 google-cloud-aiplatform==1.60.0
 google-genai==3.3.0             # Gemini API (AI Studio key) — used when GEMINI_PROVIDER=aistudio
 
 # ── Vector Database ───────────────────────────────────────────────────────────
-pinecone==3.2.2                 # Pinecone cloud vector store (primary DB)
-faiss-cpu==1.8.0                # FAISS kept for local MMR re-embedding only
+pinecone==3.2.2                 # Pinecone cloud vector store
 
 # ── Embeddings & Reranking ────────────────────────────────────────────────────
 # CPU-only PyTorch on Linux (Streamlit Cloud, Docker): avoids the ~2 GB CUDA build.
@@ -21,7 +20,6 @@ sentence-transformers==3.0.1    # all-MiniLM-L6-v2 embeddings + cross-encoder re
 
 # ── Document Parsing ──────────────────────────────────────────────────────────
 pymupdf==1.24.4                 # PyMuPDF (fitz) — block-level PDF parser
-pypdf==4.2.0                    # Fallback PDF reader
 python-docx==1.1.2              # .docx support
 python-pptx==0.6.23             # .pptx support
 pytesseract==0.3.10             # OCR fallback (requires Tesseract installed system-wide)
